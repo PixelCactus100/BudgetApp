@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Budgetly - Personal Finance</title>
+    <!-- Google Fonts: Outfit for heading, Inter for body -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Firebase (Alternative CDN to bypass gstatic blocking) -->
+    <script src="https://cdn.jsdelivr.net/npm/firebase@9.22.0/firebase-app-compat.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/firebase@9.22.0/firebase-auth-compat.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/firebase@9.22.0/firebase-firestore-compat.js"></script>
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div id="auth-container" class="glass" style="position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; background: var(--bg-dark);">
+        <div class="modal-content" style="max-width: 400px; width: 90%; text-align: center;">
+            <div class="logo-text" style="font-size: 2.5rem; margin-bottom: 2rem;">Budgetly</div>
+            <div id="login-form">
+                <h3 style="margin-bottom: 1.5rem;">Family Login</h3>
+                <input type="email" id="login-email" placeholder="Email" class="input-modern" style="margin-bottom: 1rem; width: 100%;">
+                <input type="password" id="login-password" placeholder="Password" class="input-modern" style="margin-bottom: 1.5rem; width: 100%;">
+                <button class="btn btn-primary" id="btn-login" onclick="handleLogin()" style="width: 100%;">Sign In</button>
+                <p style="margin-top: 1rem; font-size: 0.85rem; color: var(--text-muted);">
+                    Don't have an account? <a href="#" id="show-signup" onclick="event.preventDefault(); document.getElementById('login-form').style.display='none'; document.getElementById('signup-form').style.display='block';" style="color: var(--primary-color);">Create one</a>
+                </p>
+            </div>
+            <div id="signup-form" style="display: none;">
+                <h3 style="margin-bottom: 1.5rem;">Create Family Account</h3>
+                <input type="email" id="signup-email" placeholder="Email" class="input-modern" style="margin-bottom: 1rem; width: 100%;">
+                <input type="password" id="signup-password" placeholder="Password" class="input-modern" style="margin-bottom: 1.5rem; width: 100%;">
+                <button class="btn btn-primary" id="btn-signup" onclick="handleSignup()" style="width: 100%;">Register</button>
+                <p style="margin-top: 1rem; font-size: 0.85rem; color: var(--text-muted);">
+                    Already have an account? <a href="#" id="show-login" onclick="event.preventDefault(); document.getElementById('login-form').style.display='block'; document.getElementById('signup-form').style.display='none';" style="color: var(--primary-color);">Sign In</a>
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <div id="profile-setup" class="glass" style="position: fixed; inset: 0; z-index: 1001; display: none; align-items: center; justify-content: center; background: var(--bg-dark);">
+        <div class="modal-content" style="max-width: 400px; width: 90%; text-align: center;">
+            <h3 style="margin-bottom: 1rem;">Who is using this phone?</h3>
+            <p style="color: var(--text-muted); margin-bottom: 2rem;">This helps tag your transactions automatically.</p>
+            <div style="display: grid; gap: 1rem;">
+                <input type="text" id="user-display-name" placeholder="Enter your name" class="input-modern" style="width: 100%;">
+                <button class="btn btn-primary" id="btn-save-profile" onclick="handleSaveProfile()" style="width: 100%;">Continue</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="app-container" id="main-app" style="display: none;">
+        <!-- Sidebar Navigation -->
+        <nav class="sidebar">
+            <div class="logo">
+                <div class="logo-icon">B</div>
+                <div class="logo-text">Budgetly</div>
+            </div>
+            <ul class="nav-links">
+                <li class="active" data-view="dashboard">
+                    <i class="ph ph-layout"></i>
+                    <span>Dashboard</span>
+                </li>
+                <li data-view="transactions">
+                    <i class="ph ph-arrows-left-right"></i>
+                    <span>Transactions</span>
+                </li>
+                <li data-view="planner">
+                    <i class="ph ph-notebook"></i>
+                    <span>Budget Planner</span>
+                </li>
+            </ul>
+            <div style="margin-top: auto; padding: 1rem; border-top: 1px solid var(--border-color);">
+                <div id="current-user-tag" style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.5rem;">User: Lauren</div>
+                <button id="btn-logout" class="btn btn-secondary" onclick="handleLogout()" style="font-size: 0.75rem; width: 100%; padding: 6px;">Logout</button>
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Header -->
+            <header>
+                <div class="header-title">
+                    <h1 id="view-title">Dashboard</h1>
+                </div>
+                <div class="header-actions">
+                    <select id="dashboard-month-picker" class="input-modern select-modern" style="padding: 8px 16px; min-width: 180px;"></select>
+                    <button class="btn btn-primary" id="open-txn-modal">
+                        <i class="ph ph-plus"></i> New Transaction
+                    </button>
+                </div>
+            </header>
+
+            <!-- Dashboard View -->
+            <section id="dashboard-view" class="view active">
+                
+                <div class="stats-grid">
+                    <div class="stat-card glass flex-col">
+                        <div class="stat-header">
+                            <span class="stat-label">Income</span>
+                            <div class="icon-box green"><i class="ph ph-trend-up"></i></div>
+                        </div>
+                        <h2 class="stat-value" id="dashboard-total-income">$0.00</h2>
+                        <span class="stat-compare">Total for the month</span>
+                    </div>
+                    <div class="stat-card glass flex-col">
+                        <div class="stat-header">
+                            <span class="stat-label">Actual Expenses</span>
+                            <div class="icon-box red"><i class="ph ph-trend-down"></i></div>
+                        </div>
+                        <h2 class="stat-value" id="dashboard-total-spend">$0.00</h2>
+                        <span class="stat-compare">Against planned budget</span>
+                    </div>
+                    <div class="stat-card glass flex-col">
+                        <div class="stat-header">
+                            <span class="stat-label">Safe to Spend</span>
+                            <div class="icon-box blue"><i class="ph ph-wallet"></i></div>
+                        </div>
+                        <h2 class="stat-value" id="dashboard-remaining">$0.00</h2>
+                        <span class="stat-compare">True unallocated cash</span>
+                    </div>
+                </div>
+
+                <div class="dashboard-charts">
+                    <div class="chart-container glass chart-span-2">
+                        <div class="flex-between" style="margin-bottom: 1rem;">
+                            <h3 id="history-chart-title" style="margin-bottom: 0;">12-Month Cashflow Trend</h3>
+                            <button id="reset-history-btn" class="btn btn-secondary" style="font-size: 0.75rem; padding: 4px 10px; display: none;">
+                                <i class="ph ph-arrow-counter-clockwise"></i> View Total
+                            </button>
+                        </div>
+                        <div style="height: 300px; position: relative;">
+                            <canvas id="historyChart"></canvas>
+                        </div>
+                    </div>
+                    
+                    <div class="chart-container glass">
+                        <div class="flex-between" style="margin-bottom: 1rem;">
+                            <h3 id="breakdown-chart-title" style="margin-bottom: 0;">Spending Breakdown</h3>
+                            <button id="reset-breakdown-btn" class="btn btn-secondary" style="font-size: 0.75rem; padding: 4px 10px; display: none;" onclick="clearCategorySelection()">
+                                <i class="ph ph-arrow-counter-clockwise"></i> View Overall Breakdown
+                            </button>
+                        </div>
+                        <div style="height: 300px; position: relative;">
+                            <canvas id="breakdownChart"></canvas>
+                        </div>
+                    </div>
+                    
+                    <div class="budget-breakdown glass">
+                        <h3>Category Progress</h3>
+                        <div id="budget-progress-list" class="progress-list">
+                            <!-- Populated via JS -->
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Transactions View -->
+            <section id="transactions-view" class="view">
+                <div class="transactions-container glass">
+                    <div class="glass-header flex-between" style="flex-wrap: wrap; gap: 1rem;">
+                        <h3>Recent Transactions</h3>
+                        <div class="filters" style="display: flex; gap: 10px; flex: 1; justify-content: flex-end; min-width: 280px;">
+                            <input type="text" id="search-transactions" placeholder="Search..." class="input-modern" style="max-width: 150px; padding: 8px 12px;">
+                            <select id="filter-category" class="input-modern select-modern" style="max-width: 150px; padding: 8px 12px;">
+                                <option value="all">All Categories</option>
+                            </select>
+                            <button class="btn btn-secondary" onclick="exportToCSV()" title="Download as Spreadsheet">
+                                <i class="ph ph-download-simple"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div class="table-responsive">
+                        <table class="modern-table">
+                            <thead>
+                                <tr>
+                                    <th>Date</th>
+                                    <th>Description</th>
+                                    <th>Category</th>
+                                    <th>Amount</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="transactions-body">
+                                <!-- Populated via JS -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Budget Planner View -->
+            <section id="planner-view" class="view">
+                <div class="budget-planner glass">
+                    <div class="glass-header flex-between">
+                        <h3>Monthly Category Limits</h3>
+                        <div style="display: flex; gap: 10px;">
+                            <button class="btn btn-secondary" onclick="seedData()" title="Clear and add mock data">
+                                <i class="ph ph-magic-wand"></i> Reset & Seed
+                            </button>
+                            <button class="btn btn-secondary" id="add-category-btn">
+                                <i class="ph ph-plus"></i> New Category
+                            </button>
+                        </div>
+                    </div>
+                    <div id="category-limits-list" class="limits-list">
+                        <!-- Populated via JS -->
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Modal for Adding Transaction -->
+    <div id="transaction-modal" class="modal-overlay hidden">
+        <div class="modal-content glass">
+            <div class="modal-header">
+                <h3>Add Transaction</h3>
+                <button class="close-modal"><i class="ph ph-x"></i></button>
+            </div>
+            <form id="transaction-form">
+                <div class="form-group">
+                    <label>Date</label>
+                    <input type="date" id="txn-date" required class="input-modern">
+                </div>
+                <div class="form-group">
+                    <label>Description</label>
+                    <input type="text" id="txn-desc" required placeholder="e.g. Groceries at HEB" class="input-modern">
+                </div>
+                <div class="form-group">
+                    <label>Category</label>
+                    <select id="txn-category" required class="input-modern select-modern">
+                        <!-- Populated via JS -->
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Amount</label>
+                    <input type="number" step="0.01" id="txn-amount" required placeholder="0.00" class="input-modern">
+                </div>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-secondary cancel-modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Save Expense</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
+    <script>
+        // Global App State
+        let auth = null;
+        let db = null;
+        let transactions = [];
+        let categories = [
+            { name: 'Income', type: 'income', subcategories: [{ name: 'Salary', budget: 4000, isFixed: true }, { name: 'Side Gig', budget: 500, isFixed: false }] },
+            { name: 'Auto & Transport', type: 'expense', subcategories: [{ name: 'Auto Insurance', budget: 224, isFixed: true }, { name: 'Gas', budget: 200, isFixed: false }] },
+            { name: 'Bills & Utilities', type: 'expense', subcategories: [{ name: 'Electricity', budget: 150, isFixed: true }, { name: 'Internet', budget: 70, isFixed: true }] },
+            { name: 'Food & Dining', type: 'expense', subcategories: [{ name: 'Groceries', budget: 600, isFixed: false }, { name: 'Restaurants', budget: 200, isFixed: false }] },
+            { name: 'Health & Fitness', type: 'expense', subcategories: [{ name: 'Gym', budget: 187, isFixed: true }] },
+            { name: 'Home', type: 'expense', subcategories: [{ name: 'Mortgage', budget: 1500, isFixed: true }, { name: 'Maintenance', budget: 100, isFixed: false }] },
+            { name: 'Kids', type: 'expense', subcategories: [{ name: 'Activities', budget: 170, isFixed: false }] },
+            { name: 'Homesteading', type: 'expense', subcategories: [{ name: 'Supplies', budget: 200, isFixed: false }] }
+        ];
+        let selectedMonth = new Date().toISOString().slice(0, 7);
+        let currentUserProfile = localStorage.getItem('budgetly_user_profile') || '';
+        let selectedProgressCategories = new Set();
+        
+        window.clearCategorySelection = function() {
+            selectedProgressCategories.clear();
+            updateDashboard();
+        };
+
+        // 1. DEFINE BUTTON HANDLERS FIRST (So they always work)
+        window.handleLogin = async function() {
+            if (!auth) return alert("Error: Firebase Database is not connected.");
+            const email = document.getElementById('login-email').value;
+            const pass = document.getElementById('login-password').value;
+            if(!email || !pass) return alert("Please enter email and password");
+            try {
+                await auth.signInWithEmailAndPassword(email, pass);
+            } catch (e) {
+                alert("Login Error: " + e.message);
+            }
+        };
+
+        window.handleSignup = async function() {
+            if (!auth) return alert("Error: Firebase Database is not connected.");
+            const email = document.getElementById('signup-email').value;
+            const pass = document.getElementById('signup-password').value;
+            if(!email || !pass) return alert("Please enter email and password");
+            try {
+                await auth.createUserWithEmailAndPassword(email, pass);
+            } catch (e) {
+                alert("Registration Error: " + e.message);
+            }
+        };
+
+        window.handleSaveProfile = function() {
+            const name = document.getElementById('user-display-name').value;
+            if (name) {
+                currentUserProfile = name.trim();
+                localStorage.setItem('budgetly_user_profile', currentUserProfile);
+                document.getElementById('profile-setup').style.display = 'none';
+                document.getElementById('current-user-tag').textContent = `User: ${currentUserProfile}`;
+                document.getElementById('main-app').style.display = 'flex';
+                loadData();
+            }
+        };
+
+        window.handleLogout = function() {
+            if (auth) auth.signOut();
+        };
+
+        // UI Helper function to show errors
+        function showCriticalError(message) {
+            const container = document.getElementById('auth-container');
+            if (container) {
+                const errorBanner = document.createElement('div');
+                errorBanner.style.background = '#ef4444';
+                errorBanner.style.color = 'white';
+                errorBanner.style.padding = '15px';
+                errorBanner.style.borderRadius = '8px';
+                errorBanner.style.marginBottom = '20px';
+                errorBanner.style.fontWeight = 'bold';
+                errorBanner.innerHTML = `<strong>CRITICAL ERROR:</strong> ${message}<br><br><small>To fix this, host the app on a web server instead of running it locally.</small>`;
+                document.querySelector('#login-form').prepend(errorBanner);
+            }
+            alert("CRITICAL ERROR: " + message);
+        }
+
+        // 2. INITIALIZE FIREBASE SAFELY
+        const firebaseConfig = {
+            apiKey: "AIzaSyDzVxis8Z4CXop-TOnwO6TSG155tyH5YTY",
+            authDomain: "family-budget-f1bc5.firebaseapp.com",
+            projectId: "family-budget-f1bc5",
+            storageBucket: "family-budget-f1bc5.firebasestorage.app",
+            messagingSenderId: "606892867361",
+            appId: "1:606892867361:web:8941c2f54f315cb54a8860",
+            measurementId: "G-F43HMETCCF"
+        };
+
+        try {
+            if (typeof firebase === 'undefined') {
+                showCriticalError("Firebase scripts failed to load from the CDN. Your browser or ad-blocker is blocking them.");
+            } else {
+                firebase.initializeApp(firebaseConfig);
+                auth = firebase.auth();
+                db = firebase.firestore();
+                
+                // Auth State Observer
+                auth.onAuthStateChanged(user => {
+                    if (user) {
+                        document.getElementById('auth-container').style.display = 'none';
+                        if (!currentUserProfile) {
+                            document.getElementById('profile-setup').style.display = 'flex';
+                        } else {
+                            document.getElementById('current-user-tag').textContent = `User: ${currentUserProfile}`;
+                            document.getElementById('main-app').style.display = 'flex';
+                            loadData();
+                        }
+                    } else {
+                        document.getElementById('auth-container').style.display = 'flex';
+                        document.getElementById('main-app').style.display = 'none';
+                        document.getElementById('profile-setup').style.display = 'none';
+                    }
+                });
+            }
+        } catch (error) {
+            console.error(error);
+            showCriticalError(error.message);
+        }
+
+        // Cloud Sync Functions
+        async function loadData() {
+            if (!auth || !auth.currentUser) return;
+            try {
+                const doc = await db.collection('budgets').doc(auth.currentUser.uid).get();
+                if (doc.exists) {
+                    const data = doc.data();
+                    transactions = data.transactions || [];
+                    if (data.categories) categories = data.categories;
+                } else {
+                    await saveData();
+                }
+            } catch (e) {
+                console.error("Error loading cloud data:", e);
+                if (e.message.includes('permission')) {
+                    alert("Database Locked: You don't have permission to save to the database yet. We need to update your Firestore security rules. The app will work, but it won't save to the cloud.");
+                }
+            } finally {
+                init(); // Always initialize the UI, even if the database read fails!
+            }
+        }
+
+        async function saveData() {
+            if (!auth || !auth.currentUser) return;
+            try {
+                await db.collection('budgets').doc(auth.currentUser.uid).set({
+                    transactions: transactions,
+                    categories: categories
+                });
+            } catch (e) {
+                console.error("Error saving cloud data:", e);
+            }
+        }
+
+        // Initialization
+        function init() {
+            initMonthPicker();
+            setupNavigation();
+            setupModals();
+            populateCategoryDropdowns();
+            
+            const searchInput = document.getElementById('search-transactions');
+            if (searchInput) {
+                searchInput.oninput = () => renderTransactions();
+            }
+
+            renderTransactions();
+            renderBudgetLimits();
+            updateDashboard();
+        }
+
+        function initMonthPicker() {
+            const mp = document.getElementById('dashboard-month-picker');
+            if (!mp) return;
+            mp.innerHTML = '';
+            
+            const now = new Date();
+            let startYear = now.getFullYear();
+            let startMonth = now.getMonth();
+            
+            if (transactions && transactions.length > 0) {
+                // Find earliest transaction date
+                const dates = transactions.map(t => t.date);
+                dates.sort();
+                const earliest = new Date(dates[0] + 'T00:00:00');
+                if (earliest < now) {
+                    startYear = earliest.getFullYear();
+                    startMonth = earliest.getMonth();
+                }
+            }
+            
+            // Generate list from earliest date to (current date + 2 months)
+            const endYear = now.getFullYear();
+            const endMonth = now.getMonth() + 2;
+            
+            let currentY = startYear;
+            let currentM = startMonth;
+            
+            // Prevent infinite loops just in case
+            let maxOptions = 120; // 10 years max
+            
+            while ((currentY < endYear || (currentY === endYear && currentM <= endMonth)) && maxOptions > 0) {
+                const d = new Date(currentY, currentM, 1);
+                const value = d.toISOString().slice(0, 7);
+                const label = d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+                const option = document.createElement('option');
+                option.value = value;
+                option.textContent = label;
+                if (value === selectedMonth) option.selected = true;
+                mp.appendChild(option);
+                
+                currentM++;
+                if (currentM > 11) {
+                    currentM = 0;
+                    currentY++;
+                }
+                maxOptions--;
+            }
+            
+            // Ensure selectedMonth is in the list, if not, fallback to now
+            let found = false;
+            Array.from(mp.options).forEach(opt => { if (opt.value === selectedMonth) found = true; });
+            if (!found) {
+                const option = document.createElement('option');
+                const [y, m] = selectedMonth.split('-');
+                const d = new Date(parseInt(y), parseInt(m)-1, 1);
+                option.value = selectedMonth;
+                option.textContent = d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+                option.selected = true;
+                mp.appendChild(option);
+            }
+            mp.onchange = (e) => {
+                selectedMonth = e.target.value;
+                updateDashboard();
+            };
+        }
+
+        function setupNavigation() {
+            const navLinks = document.querySelectorAll('.nav-links li');
+            const views = document.querySelectorAll('.view');
+            navLinks.forEach(link => {
+                link.onclick = () => {
+                    const viewId = link.getAttribute('data-view');
+                    navLinks.forEach(l => l.classList.remove('active'));
+                    link.classList.add('active');
+                    views.forEach(v => v.classList.remove('active'));
+                    document.getElementById(viewId + '-view')?.classList.add('active');
+                    
+                    const titles = {
+                        dashboard: 'Dashboard',
+                        transactions: 'Transactions',
+                        planner: 'Budget Planner'
+                    };
+                    const titleEl = document.getElementById('view-title');
+                    if (titleEl) titleEl.textContent = titles[viewId];
+                    if(viewId === 'dashboard') updateDashboard();
+                };
+            });
+        }
+
+        function setupModals() {
+            const modal = document.getElementById('transaction-modal');
+            const closeModalBtns = document.querySelectorAll('.close-modal, .cancel-modal');
+            const openBtn = document.getElementById('open-txn-modal') || document.getElementById('add-btn');
+            if (openBtn) {
+                openBtn.onclick = () => {
+                    document.getElementById('txn-date').valueAsDate = new Date();
+                    modal.style.display = 'flex';
+                    modal.classList.remove('hidden');
+                };
+            }
+            closeModalBtns.forEach(btn => {
+                btn.onclick = () => {
+                    modal.style.display = 'none';
+                    modal.classList.add('hidden');
+                    document.getElementById('transaction-form').reset();
+                };
+            });
+        }
+
+        document.getElementById('transaction-form')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const catFull = document.getElementById('txn-category').value.split('::');
+            const catObj = categories.find(c => c.name === catFull[0]);
+            const newTxn = {
+                id: Date.now().toString(),
+                date: document.getElementById('txn-date').value,
+                description: document.getElementById('txn-desc').value,
+                category: catFull[0],
+                subcategory: catFull[1] || '',
+                amount: parseFloat(document.getElementById('txn-amount').value),
+                type: catObj ? catObj.type : 'expense',
+                author: currentUserProfile
+            };
+            transactions.unshift(newTxn);
+            await saveData();
+            const modal = document.getElementById('transaction-modal');
+            modal.style.display = 'none';
+            modal.classList.add('hidden');
+            document.getElementById('transaction-form').reset();
+            renderTransactions();
+            updateDashboard();
+        });
+
+        function populateCategoryDropdowns() {
+            const txnCatSelect = document.getElementById('txn-category');
+            const filterCatSelect = document.getElementById('filter-category');
+            let optionsHTML = '';
+            categories.forEach(cat => {
+                optionsHTML += `<optgroup label="${cat.name} (${cat.type})">`;
+                cat.subcategories.forEach(sub => {
+                    optionsHTML += `<option value="${cat.name}::${sub.name}">${sub.name}</option>`;
+                });
+                optionsHTML += `</optgroup>`;
+            });
+            if (txnCatSelect) txnCatSelect.innerHTML = optionsHTML;
+            if (filterCatSelect) {
+                filterCatSelect.innerHTML = '<option value="all">All Categories</option>' + optionsHTML;
+                filterCatSelect.onchange = () => renderTransactions();
+            }
+        }
+
+        function renderTransactions() {
+            const tbody = document.getElementById('transactions-body');
+            const filterVal = document.getElementById('filter-category')?.value || 'all';
+            const searchQuery = document.getElementById('search-transactions')?.value.toLowerCase() || '';
+            if (!tbody) return;
+            tbody.innerHTML = '';
+            let filtered = transactions;
+            if (filterVal !== 'all') {
+                const [catName, subName] = filterVal.split('::');
+                filtered = filtered.filter(t => t.category === catName && (subName === '' || t.subcategory === subName));
+            }
+            if (searchQuery !== '') {
+                filtered = filtered.filter(t => t.description.toLowerCase().includes(searchQuery) || t.category.toLowerCase().includes(searchQuery));
+            }
+            if (filtered.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--text-muted)">No data matches.</td></tr>`;
+                return;
+            }
+            filtered.forEach(txn => {
+                const tr = document.createElement('tr');
+                const isInc = txn.type === 'income';
+                const initial = txn.author ? txn.author.charAt(0).toUpperCase() : '?';
+                tr.innerHTML = `
+                    <td>${new Date(txn.date + 'T00:00:00').toLocaleDateString('en-US', {month:'short', day:'numeric'})}</td>
+                    <td>
+                        <div style="display:flex; align-items:center; gap:8px;">
+                            <span title="${txn.author}" style="width:20px; height:20px; border-radius:50%; background:var(--border-color); display:flex; align-items:center; justify-content:center; font-size:10px;">${initial}</span>
+                            ${txn.description}
+                        </div>
+                    </td>
+                    <td>
+                        <span class="badge">${txn.category}</span>
+                        <span style="font-size: 0.75rem; color: var(--text-muted); margin-left: 6px;">${txn.subcategory}</span>
+                    </td>
+                    <td class="${isInc ? 'amount-income' : 'amount-expense'}">${isInc ? '+' : '-'}$${txn.amount.toFixed(2)}</td>
+                    <td><i class="ph ph-trash" style="cursor:pointer" onclick="deleteTransaction('${txn.id}')"></i></td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        window.deleteTransaction = async function(id) {
+            if (confirm("Delete this transaction?")) {
+                transactions = transactions.filter(t => t.id !== id);
+                await saveData();
+                renderTransactions();
+                updateDashboard();
+            }
+        };
+
+        function renderBudgetLimits() {
+            const list = document.getElementById('category-limits-list');
+            if (!list) return;
+            list.innerHTML = '';
+            categories.forEach((cat, catIdx) => {
+                const div = document.createElement('div');
+                div.className = 'category-group';
+                let total = cat.subcategories.reduce((a, b) => a + b.budget, 0);
+                let html = `
+                    <div class="limit-info flex-between" style="padding:10px; background:rgba(0,0,0,0.1); border-radius:8px; margin-bottom:10px;">
+                        <span><strong>${cat.name}</strong> <i class="ph ph-trash" style="cursor:pointer; color:var(--danger)" onclick="deleteCategory(${catIdx})"></i></span>
+                        <span style="font-size:0.8rem">$${total} Total</span>
+                    </div>
+                    <div class="subcategories-list" style="padding-left:15px;">
+                `;
+                cat.subcategories.forEach((sub, subIdx) => {
+                    html += `
+                        <div class="limit-item" style="margin-bottom:8px; padding:8px; background:rgba(255,255,255,0.02); border-radius:8px;">
+                            <div style="display:flex; align-items:center; gap:10px; flex:1;">
+                                <i class="ph ${sub.isFixed ? 'ph-lock-simple' : 'ph-lock-simple-open'}" style="cursor:pointer" onclick="toggleFixed(${catIdx}, ${subIdx})"></i>
+                                <span>${sub.name}</span>
+                            </div>
+                            <div style="display:flex; align-items:center; gap:8px;">
+                                <input type="number" class="input-modern" style="width:70px; padding:4px;" value="${sub.budget}" onchange="updateBudget(${catIdx}, ${subIdx}, this.value)">
+                                <i class="ph ph-trash" style="cursor:pointer; color:var(--danger)" onclick="deleteSubcategory(${catIdx}, ${subIdx})"></i>
+                            </div>
+                        </div>
+                    `;
+                });
+                html += `<button class="btn btn-secondary" style="width:100%; font-size:0.75rem" onclick="addSubcategory(${catIdx})">+ Add Sub-category</button></div>`;
+                div.innerHTML = html;
+                list.appendChild(div);
+            });
+        }
+
+        window.deleteCategory = async function(idx) {
+            if (confirm("Delete entire category?")) {
+                categories.splice(idx, 1);
+                await saveData();
+                renderBudgetLimits();
+                populateCategoryDropdowns();
+            }
+        };
+
+        window.toggleFixed = async function(catIdx, subIdx) {
+            categories[catIdx].subcategories[subIdx].isFixed = !categories[catIdx].subcategories[subIdx].isFixed;
+            await saveData();
+            renderBudgetLimits();
+            updateDashboard();
+        };
+
+        window.updateBudget = async function(catIdx, subIdx, val) {
+            categories[catIdx].subcategories[subIdx].budget = parseFloat(val) || 0;
+            await saveData();
+            renderBudgetLimits();
+            updateDashboard();
+        };
+
+        window.addSubcategory = async function(catIdx) {
+            const name = prompt("Sub-category name:");
+            if (name) {
+                categories[catIdx].subcategories.push({ name, budget: 0, isFixed: false });
+                await saveData();
+                renderBudgetLimits();
+                populateCategoryDropdowns();
+            }
+        };
+
+        window.deleteSubcategory = async function(catIdx, subIdx) {
+            if (confirm("Delete this sub-category?")) {
+                categories[catIdx].subcategories.splice(subIdx, 1);
+                await saveData();
+                renderBudgetLimits();
+                populateCategoryDropdowns();
+            }
+        };
+
+        let historyChartInstance = null;
+        let breakdownChartInstance = null;
+
+        function updateDashboard() {
+            const mTxns = transactions.filter(t => t.date.startsWith(selectedMonth));
+            const income = mTxns.filter(t => t.type === 'income').reduce((a, b) => a + b.amount, 0);
+            const expenses = mTxns.filter(t => t.type === 'expense').reduce((a, b) => a + b.amount, 0);
+            
+            const fixedPlanned = categories.filter(c => c.type === 'expense').reduce((a, b) => a + b.subcategories.filter(s => s.isFixed).reduce((x, y) => x + y.budget, 0), 0);
+            const flexActual = mTxns.filter(t => t.type === 'expense').filter(t => {
+                const c = categories.find(cat => cat.name === t.category);
+                const s = c ? c.subcategories.find(sub => sub.name === t.subcategory) : null;
+                return s ? !s.isFixed : true;
+            }).reduce((a, b) => a + b.amount, 0);
+            
+            const safe = income - fixedPlanned - flexActual;
+
+            const incEl = document.getElementById('dashboard-total-income');
+            const expEl = document.getElementById('dashboard-total-spend');
+            const safeEl = document.getElementById('dashboard-remaining');
+
+            if (incEl) incEl.textContent = `$${income.toFixed(0)}`;
+            if (expEl) expEl.textContent = `$${expenses.toFixed(0)}`;
+            if (safeEl) {
+                safeEl.textContent = `$${safe.toFixed(0)}`;
+                safeEl.style.color = safe < 0 ? 'var(--danger)' : '#10b981';
+            }
+
+            renderHistoryChart();
+            renderBreakdownChart();
+            renderProgressList(mTxns);
+        }
+
+        function renderHistoryChart() {
+            const canvas = document.getElementById('historyChart');
+            if (!canvas) return;
+            const labels = [];
+            const incData = [];
+            const expData = [];
+            const now = new Date();
+            for (let i = 11; i >= 0; i--) {
+                const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+                const mKey = d.toISOString().slice(0, 7);
+                labels.push(d.toLocaleDateString('en-US', { month: 'short' }));
+                const m = transactions.filter(t => t.date.startsWith(mKey));
+                incData.push(m.filter(t => t.type === 'income').reduce((a, b) => a + b.amount, 0));
+                expData.push(m.filter(t => t.type === 'expense').reduce((a, b) => a + b.amount, 0));
+            }
+            if (historyChartInstance) historyChartInstance.destroy();
+            historyChartInstance = new Chart(canvas, {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets: [
+                        { label: 'Income', data: incData, borderColor: '#10b981', tension: 0.4 },
+                        { label: 'Expenses', data: expData, borderColor: '#ef4444', tension: 0.4 }
+                    ]
+                },
+                options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } } }
+            });
+        }
+
+        function renderBreakdownChart() {
+            const canvas = document.getElementById('breakdownChart');
+            const titleEl = document.getElementById('breakdown-chart-title');
+            const resetBtn = document.getElementById('reset-breakdown-btn');
+            if (!canvas) return;
+            
+            if (breakdownChartInstance) breakdownChartInstance.destroy();
+
+            if (selectedProgressCategories.size === 0) {
+                // Default Doughnut Chart
+                if (titleEl) titleEl.textContent = 'Spending Breakdown';
+                if (resetBtn) resetBtn.style.display = 'none';
+
+                const mTxns = transactions.filter(t => t.date.startsWith(selectedMonth));
+                const dataMap = {};
+                mTxns.filter(t => t.type === 'expense').forEach(t => {
+                    dataMap[t.category] = (dataMap[t.category] || 0) + t.amount;
+                });
+                
+                const sortedCategories = Object.entries(dataMap).sort((a, b) => b[1] - a[1]);
+                const labels = sortedCategories.map(x => x[0]);
+                const data = sortedCategories.map(x => x[1]);
+                
+                breakdownChartInstance = new Chart(canvas, {
+                    type: 'doughnut',
+                    data: { labels, datasets: [{ data, backgroundColor: ['#6366f1', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#ef4444', '#0ea5e9'] }] },
+                    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
+                });
+            } else {
+                // Historical Trend Line Chart for selected categories
+                if (titleEl) titleEl.textContent = 'Category Trend';
+                if (resetBtn) resetBtn.style.display = 'inline-flex';
+
+                const labels = [];
+                const now = new Date(selectedMonth + '-01T00:00:00'); // End on selected month
+                const monthKeys = [];
+                for (let i = 11; i >= 0; i--) {
+                    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+                    monthKeys.push(d.toISOString().slice(0, 7));
+                    labels.push(d.toLocaleDateString('en-US', { month: 'short' }));
+                }
+
+                const datasets = [];
+                const colors = ['#6366f1', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6', '#ef4444', '#0ea5e9'];
+                let colorIdx = 0;
+
+                selectedProgressCategories.forEach(catName => {
+                    const catObj = categories.find(c => c.name === catName);
+                    const catType = catObj ? catObj.type : 'expense';
+                    const catData = [];
+                    monthKeys.forEach(mKey => {
+                        const mTxns = transactions.filter(t => t.date.startsWith(mKey) && t.category === catName && t.type === catType);
+                        catData.push(mTxns.reduce((a, b) => a + b.amount, 0));
+                    });
+
+                    const color = colors[colorIdx % colors.length];
+                    datasets.push({
+                        label: catName + ' (Actual)',
+                        data: catData,
+                        borderColor: color,
+                        backgroundColor: color,
+                        tension: 0.4
+                    });
+                    colorIdx++;
+                });
+
+                // If exactly 1 category is selected, add its budget limit line
+                if (selectedProgressCategories.size === 1) {
+                    const catName = Array.from(selectedProgressCategories)[0];
+                    const catObj = categories.find(c => c.name === catName);
+                    if (catObj) {
+                        const totalBudget = catObj.subcategories.reduce((a, b) => a + b.budget, 0);
+                        const budgetData = monthKeys.map(() => totalBudget);
+                        datasets.push({
+                            label: catName + ' (Budget Limit)',
+                            data: budgetData,
+                            borderColor: 'rgba(255, 255, 255, 0.4)',
+                            borderDash: [5, 5],
+                            pointRadius: 0,
+                            fill: false,
+                            tension: 0
+                        });
+                    }
+                }
+
+                breakdownChartInstance = new Chart(canvas, {
+                    type: 'line',
+                    data: { labels, datasets },
+                    options: { responsive: true, maintainAspectRatio: false, scales: { y: { beginAtZero: true } }, plugins: { legend: { position: 'bottom' } } }
+                });
+            }
+        }
+
+        function renderProgressList(mTxns) {
+            const list = document.getElementById('budget-progress-list');
+            if (!list) return;
+            list.innerHTML = '';
+            categories.forEach(cat => {
+                const isIncome = cat.type === 'income';
+                const spent = mTxns.filter(t => t.category === cat.name).reduce((a, b) => a + b.amount, 0);
+                const budget = cat.subcategories.reduce((a, b) => a + b.budget, 0);
+                if (budget === 0 && spent === 0) return;
+                const pct = Math.min(100, (spent / (budget || 1)) * 100);
+                const div = document.createElement('div');
+                div.className = `progress-item ${selectedProgressCategories.has(cat.name) ? 'selected' : ''}`;
+                div.style.cursor = 'pointer';
+                div.onclick = () => {
+                    if (selectedProgressCategories.has(cat.name)) {
+                        selectedProgressCategories.delete(cat.name);
+                    } else {
+                        selectedProgressCategories.add(cat.name);
+                    }
+                    updateDashboard();
+                };
+                
+                let fillColor = 'var(--primary)';
+                if (pct >= 100) {
+                    fillColor = isIncome ? 'var(--success)' : 'var(--danger)';
+                }
+                
+                div.innerHTML = `
+                    <div class="progress-info flex-between">
+                        <span>${cat.name}</span>
+                        <span>$${spent.toFixed(0)} / $${budget.toFixed(0)}</span>
+                    </div>
+                    <div class="progress-bar-bg"><div class="progress-bar-fill" style="width:${pct}%; background:${fillColor}"></div></div>
+                `;
+                list.appendChild(div);
+            });
+        }
+
+        window.seedData = async function() {
+            if (confirm("Reset to mock data?")) {
+                const now = new Date();
+                const mock = [];
+                let counter = 0;
+                
+                for (let i = 0; i < 12; i++) {
+                    const m = new Date(now.getFullYear(), now.getMonth() - i, 1).toISOString().slice(0, 7);
+                    
+                    // Incomes
+                    mock.push({ id: `mock_${counter++}`, date: `${m}-01`, description: 'Salary', category: 'Income', subcategory: 'Salary', amount: 4000, type: 'income', author: 'System' });
+                    if (i % 3 === 0) mock.push({ id: `mock_${counter++}`, date: `${m}-15`, description: 'Freelance Design', category: 'Income', subcategory: 'Side Gig', amount: 350, type: 'income', author: 'System' });
+                    
+                    // Fixed Expenses
+                    mock.push({ id: `mock_${counter++}`, date: `${m}-02`, description: 'Mortgage', category: 'Home', subcategory: 'Mortgage', amount: 1500, type: 'expense', author: 'System' });
+                    mock.push({ id: `mock_${counter++}`, date: `${m}-03`, description: 'Auto Insurance', category: 'Auto & Transport', subcategory: 'Auto Insurance', amount: 224, type: 'expense', author: 'System' });
+                    mock.push({ id: `mock_${counter++}`, date: `${m}-04`, description: 'Internet Bill', category: 'Bills & Utilities', subcategory: 'Internet', amount: 70, type: 'expense', author: 'System' });
+                    mock.push({ id: `mock_${counter++}`, date: `${m}-05`, description: 'Gym Membership', category: 'Health & Fitness', subcategory: 'Gym', amount: 187, type: 'expense', author: 'System' });
+                    
+                    // Variable Expenses (slightly randomized to make charts look dynamic)
+                    const elec = 120 + Math.floor(Math.random() * 40);
+                    mock.push({ id: `mock_${counter++}`, date: `${m}-12`, description: 'Electric Bill', category: 'Bills & Utilities', subcategory: 'Electricity', amount: elec, type: 'expense', author: 'System' });
+                    
+                    const gas = 140 + Math.floor(Math.random() * 50);
+                    mock.push({ id: `mock_${counter++}`, date: `${m}-18`, description: 'Gas Station', category: 'Auto & Transport', subcategory: 'Gas', amount: gas, type: 'expense', author: 'System' });
+                    
+                    const groc1 = 200 + Math.floor(Math.random() * 80);
+                    const groc2 = 180 + Math.floor(Math.random() * 60);
+                    mock.push({ id: `mock_${counter++}`, date: `${m}-08`, description: 'HEB Groceries', category: 'Food & Dining', subcategory: 'Groceries', amount: groc1, type: 'expense', author: 'System' });
+                    mock.push({ id: `mock_${counter++}`, date: `${m}-22`, description: 'Costco Run', category: 'Food & Dining', subcategory: 'Groceries', amount: groc2, type: 'expense', author: 'System' });
+                    
+                    const dining = 80 + Math.floor(Math.random() * 100);
+                    mock.push({ id: `mock_${counter++}`, date: `${m}-14`, description: 'Family Dinner', category: 'Food & Dining', subcategory: 'Restaurants', amount: dining, type: 'expense', author: 'System' });
+                    
+                    if (i % 2 === 0) {
+                        mock.push({ id: `mock_${counter++}`, date: `${m}-25`, description: 'Soccer Cleats', category: 'Kids', subcategory: 'Activities', amount: 65, type: 'expense', author: 'System' });
+                        mock.push({ id: `mock_${counter++}`, date: `${m}-28`, description: 'Chicken Feed', category: 'Homesteading', subcategory: 'Supplies', amount: 45, type: 'expense', author: 'System' });
+                    }
+                }
+                transactions = mock;
+                if(auth) {
+                    try {
+                        await saveData();
+                    } catch(e) {
+                        console.warn("Could not save mock data to cloud:", e);
+                    }
+                }
+                init(); // Refresh the UI directly without reloading the page
+                
+                // Force switch to Dashboard so the user sees the new data
+                const dashLink = document.querySelector('.nav-links li[data-view="dashboard"]');
+                if (dashLink) dashLink.click();
+                
+                alert("Mock Data Loaded! Check out your Dashboard and Transactions.");
+            }
+        };
+
+        window.exportToCSV = function() {
+            if (transactions.length === 0) return alert("No transactions to export.");
+            let csvContent = "data:text/csv;charset=utf-8,Date,Description,Category,Subcategory,Amount,Type\n";
+            transactions.forEach(t => {
+                const row = [t.date, `"${t.description}"`, `"${t.category}"`, `"${t.subcategory}"`, t.amount, t.type].join(",");
+                csvContent += row + "\n";
+            });
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", `budget_export_${new Date().toISOString().slice(0,10)}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        };
+    </script>
+</body>
+</html>
