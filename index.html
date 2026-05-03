@@ -59,8 +59,7 @@
         <!-- Sidebar Navigation -->
         <nav class="sidebar">
             <div class="logo">
-                <div class="logo-icon">B</div>
-                <div class="logo-text">Budgetly</div>
+                <div class="logo-text" style="font-size: 1.5rem; font-weight: 800;">Budgetly</div>
             </div>
             <ul class="nav-links">
                 <li class="active" data-view="dashboard">
@@ -77,8 +76,10 @@
                 </li>
             </ul>
             <div style="margin-top: auto; padding: 1rem; border-top: 1px solid var(--border-color);">
-                <div id="current-user-tag" style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.5rem;">User: Lauren</div>
-                <button id="btn-logout" class="btn btn-secondary" onclick="handleLogout()" style="font-size: 0.75rem; width: 100%; padding: 6px;">Logout</button>
+                <button class="btn btn-secondary" onclick="openSettingsModal()" style="font-size: 0.9rem; width: 100%; justify-content: flex-start; gap: 10px; background: transparent; border: none; padding: 10px; color: var(--text-muted);">
+                    <i class="ph ph-gear" style="font-size: 1.2rem;"></i>
+                    <span>Settings</span>
+                </button>
             </div>
         </nav>
 
@@ -251,6 +252,37 @@
         </div>
     </div>
     
+    <!-- Modal for Settings -->
+    <div id="settings-modal" class="modal-overlay hidden">
+        <div class="modal-content glass">
+            <div class="modal-header">
+                <h3>Settings</h3>
+                <button class="close-modal" onclick="document.getElementById('settings-modal').style.display='none'; document.getElementById('settings-modal').classList.add('hidden')"><i class="ph ph-x"></i></button>
+            </div>
+            <div class="form-group">
+                <label>Account Email</label>
+                <input type="text" id="settings-email" disabled class="input-modern" style="opacity: 0.7; cursor: not-allowed;">
+            </div>
+            <div class="form-group">
+                <label>Profile Name</label>
+                <input type="text" id="settings-name" class="input-modern">
+            </div>
+            <div class="form-actions" style="margin-top: 1.5rem; justify-content: flex-end;">
+                <button type="button" class="btn btn-primary" onclick="saveSettingsName()">Save Profile</button>
+            </div>
+            
+            <hr style="border: 0; border-top: 1px solid var(--border-color); margin: 2rem 0;">
+            
+            <h4 style="margin-bottom: 1rem; color: var(--text-muted);">Account Actions</h4>
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+                <button class="btn btn-secondary" onclick="handleLogout()" style="width: 100%; justify-content: center;">Log Out</button>
+                <button class="btn btn-primary" onclick="handleDeleteData()" style="width: 100%; justify-content: center; background: rgba(239, 68, 68, 0.1); color: var(--danger); border: 1px solid var(--danger);">
+                    <i class="ph ph-warning"></i> Delete All Cloud Data
+                </button>
+            </div>
+        </div>
+    </div>
+    
     <script>
         // Global App State
         let auth = null;
@@ -273,6 +305,35 @@
         window.clearCategorySelection = function() {
             selectedProgressCategories.clear();
             updateDashboard();
+        };
+
+        window.openSettingsModal = function() {
+            const modal = document.getElementById('settings-modal');
+            document.getElementById('settings-email').value = (auth && auth.currentUser) ? auth.currentUser.email : 'Not logged in';
+            document.getElementById('settings-name').value = currentUserProfile;
+            modal.style.display = 'flex';
+            modal.classList.remove('hidden');
+        };
+        
+        window.saveSettingsName = function() {
+            const newName = document.getElementById('settings-name').value;
+            currentUserProfile = newName;
+            localStorage.setItem('budgetly_user_profile', newName);
+            document.getElementById('settings-modal').style.display = 'none';
+            document.getElementById('settings-modal').classList.add('hidden');
+        };
+        
+        window.handleDeleteData = async function() {
+            if (!auth || !auth.currentUser) return;
+            if (confirm("DANGER: Are you sure you want to permanently delete all your cloud data? This cannot be undone.")) {
+                try {
+                    await db.collection('budgets').doc(auth.currentUser.uid).delete();
+                    alert("All cloud data has been deleted. The app will now reload.");
+                    window.location.reload();
+                } catch (e) {
+                    alert("Error deleting data: " + e.message);
+                }
+            }
         };
 
         // 1. DEFINE BUTTON HANDLERS FIRST (So they always work)
@@ -359,7 +420,6 @@
                         if (!currentUserProfile) {
                             document.getElementById('profile-setup').style.display = 'flex';
                         } else {
-                            document.getElementById('current-user-tag').textContent = `User: ${currentUserProfile}`;
                             document.getElementById('main-app').style.display = 'flex';
                             loadData();
                         }
