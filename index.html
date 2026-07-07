@@ -283,6 +283,33 @@
         </div>
     </div>
     
+    <!-- Modal for Adding Category -->
+    <div id="category-modal" class="modal-overlay hidden">
+        <div class="modal-content glass" style="max-width: 400px; width: 90%;">
+            <div class="modal-header">
+                <h3>New Category</h3>
+                <button class="close-modal" onclick="closeCategoryModal()"><i class="ph ph-x"></i></button>
+            </div>
+            <form id="category-form">
+                <div class="form-group">
+                    <label>Category Name</label>
+                    <input type="text" id="category-name-input" required placeholder="e.g. Entertainment" class="input-modern">
+                </div>
+                <div class="form-group">
+                    <label>Category Type</label>
+                    <select id="category-type-input" required class="input-modern select-modern">
+                        <option value="expense">Expense</option>
+                        <option value="income">Income</option>
+                    </select>
+                </div>
+                <div class="form-actions">
+                    <button type="button" class="btn btn-secondary" onclick="closeCategoryModal()">Cancel</button>
+                    <button type="submit" class="btn btn-primary">Add Category</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    
     <script>
         // Global App State
         let auth = null;
@@ -617,6 +644,53 @@
             document.getElementById('transaction-form').reset();
             renderTransactions();
             updateDashboard();
+        });
+
+        window.openCategoryModal = function() {
+            const modal = document.getElementById('category-modal');
+            document.getElementById('category-name-input').value = '';
+            document.getElementById('category-type-input').value = 'expense';
+            if (modal) {
+                modal.style.display = 'flex';
+                modal.classList.remove('hidden');
+            }
+        };
+
+        window.closeCategoryModal = function() {
+            const modal = document.getElementById('category-modal');
+            if (modal) {
+                modal.style.display = 'none';
+                modal.classList.add('hidden');
+            }
+        };
+
+        document.getElementById('add-category-btn')?.addEventListener('click', () => {
+            openCategoryModal();
+        });
+
+        document.getElementById('category-form')?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const name = document.getElementById('category-name-input').value.trim();
+            const type = document.getElementById('category-type-input').value;
+
+            if (!name) return;
+
+            const exists = categories.some(cat => cat.name.toLowerCase() === name.toLowerCase());
+            if (exists) {
+                alert("A category with this name already exists!");
+                return;
+            }
+
+            categories.push({
+                name: name,
+                type: type,
+                subcategories: []
+            });
+
+            await saveData();
+            closeCategoryModal();
+            renderBudgetLimits();
+            populateCategoryDropdowns();
         });
 
         function populateCategoryDropdowns() {
